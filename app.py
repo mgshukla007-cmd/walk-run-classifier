@@ -153,103 +153,106 @@ div[data-testid="stThumbValue"] {color: var(--teal) !important; font-family: 'IB
 }
 
 /* ---------------- Gait figure ---------------- */
-.figure-svg line { stroke-linecap: round; }
-.gait .torso, .gait .head { transform-box: fill-box; transform-origin: 50% 100%; }
-.gait .pivot { transform-box: fill-box; transform-origin: 0px 0px; }
-.gait .body-bounce { transform-box: fill-box; transform-origin: 50% 100%; }
-
-/* Walking cycle: gentle, slower cadence */
-.gait.walk .body-bounce { animation: walkBounce 1.1s ease-in-out infinite; }
-.gait.walk .torso { animation: walkLean 1.1s ease-in-out infinite; }
-.gait.walk .thigh-l { animation: walkThighL 1.1s ease-in-out infinite; }
-.gait.walk .thigh-r { animation: walkThighR 1.1s ease-in-out infinite; }
-.gait.walk .shin-l { animation: walkShinL 1.1s ease-in-out infinite; }
-.gait.walk .shin-r { animation: walkShinR 1.1s ease-in-out infinite; }
-.gait.walk .arm-l { animation: walkArmL 1.1s ease-in-out infinite; }
-.gait.walk .arm-r { animation: walkArmR 1.1s ease-in-out infinite; }
-
-@keyframes walkBounce { 0%,100%{transform:translateY(0);} 25%{transform:translateY(-3px);} 50%{transform:translateY(0);} 75%{transform:translateY(-3px);} }
-@keyframes walkLean { 0%,100%{transform:rotate(0deg);} 50%{transform:rotate(0deg);} }
-@keyframes walkThighL { 0%{transform:rotate(-22deg);} 50%{transform:rotate(22deg);} 100%{transform:rotate(-22deg);} }
-@keyframes walkThighR { 0%{transform:rotate(22deg);} 50%{transform:rotate(-22deg);} 100%{transform:rotate(22deg);} }
-@keyframes walkShinL { 0%{transform:rotate(6deg);} 30%{transform:rotate(20deg);} 60%{transform:rotate(-4deg);} 100%{transform:rotate(6deg);} }
-@keyframes walkShinR { 0%{transform:rotate(-4deg);} 30%{transform:rotate(6deg);} 80%{transform:rotate(20deg);} 100%{transform:rotate(-4deg);} }
-@keyframes walkArmL { 0%{transform:rotate(18deg);} 50%{transform:rotate(-18deg);} 100%{transform:rotate(18deg);} }
-@keyframes walkArmR { 0%{transform:rotate(-18deg);} 50%{transform:rotate(18deg);} 100%{transform:rotate(-18deg);} }
-
-/* Running cycle: faster cadence, larger amplitude, forward lean, bigger bounce */
-.gait.run .body-bounce { animation: runBounce 0.5s ease-in-out infinite; }
-.gait.run .torso { animation: runLean 0.5s ease-in-out infinite; }
-.gait.run .thigh-l { animation: runThighL 0.5s ease-in-out infinite; }
-.gait.run .thigh-r { animation: runThighR 0.5s ease-in-out infinite; }
-.gait.run .shin-l { animation: runShinL 0.5s ease-in-out infinite; }
-.gait.run .shin-r { animation: runShinR 0.5s ease-in-out infinite; }
-.gait.run .arm-l { animation: runArmL 0.5s ease-in-out infinite; }
-.gait.run .arm-r { animation: runArmR 0.5s ease-in-out infinite; }
-
-@keyframes runBounce { 0%,100%{transform:translateY(0);} 25%{transform:translateY(-9px);} 50%{transform:translateY(-1px);} 75%{transform:translateY(-9px);} }
-@keyframes runLean { 0%,100%{transform:rotate(8deg);} 50%{transform:rotate(8deg);} }
-@keyframes runThighL { 0%{transform:rotate(-48deg);} 50%{transform:rotate(48deg);} 100%{transform:rotate(-48deg);} }
-@keyframes runThighR { 0%{transform:rotate(48deg);} 50%{transform:rotate(-48deg);} 100%{transform:rotate(48deg);} }
-@keyframes runShinL { 0%{transform:rotate(45deg);} 25%{transform:rotate(70deg);} 60%{transform:rotate(-10deg);} 100%{transform:rotate(45deg);} }
-@keyframes runShinR { 0%{transform:rotate(-10deg);} 25%{transform:rotate(45deg);} 75%{transform:rotate(70deg);} 100%{transform:rotate(-10deg);} }
-@keyframes runArmL { 0%{transform:rotate(40deg);} 50%{transform:rotate(-40deg);} 100%{transform:rotate(40deg);} }
-@keyframes runArmR { 0%{transform:rotate(-40deg);} 50%{transform:rotate(40deg);} 100%{transform:rotate(-40deg);} }
+/* Limb motion is driven by native SVG <animateTransform> (SMIL) elements
+   generated in gait_figure_svg(), not CSS -- SMIL rotates a group around
+   an explicit local pivot, avoiding CSS transform-origin/fill-box
+   ambiguity across nested joints. No CSS keyframes needed here. */
+.figure-svg { display: block; }
 </style>
 """, unsafe_allow_html=True)
 
 
+def _flatten_html(html: str) -> str:
+    """Strip leading whitespace from every line before handing HTML to
+    st.markdown. Streamlit's Markdown parser treats 4+ leading spaces as
+    an indented code block, which can make nested, indented HTML render
+    as literal visible text instead of being parsed as markup -- this
+    guarantees that never happens regardless of how the f-string is
+    indented in the source for readability."""
+    return "\n".join(line.strip() for line in html.strip("\n").split("\n"))
+
+
+def _anim(attr_name, values, dur, key_times=None):
+    kt = f' keyTimes="{key_times}"' if key_times else ""
+    return (f'<animateTransform attributeName="transform" attributeType="XML" '
+            f'type="{attr_name}" values="{values}"{kt} dur="{dur}s" repeatCount="indefinite"/>')
+
+
 def gait_figure_svg(mode: str) -> str:
     """mode: 'walk' or 'run'. Returns an inline, dependency-free SVG stick
-    figure whose limbs are animated by pure CSS keyframes -- an
-    infinitely looping gait cycle with zero image/GIF payload."""
+    figure whose limbs are animated with native SVG <animateTransform>
+    (SMIL) rather than CSS transform-origin tricks -- SMIL rotates a
+    group around an explicit pivot given directly in that group's own
+    local coordinate space, so it composes correctly through nested
+    joints (hip -> knee, shoulder) with no browser cross-compatibility
+    ambiguity. The whole gait cycle loops indefinitely at zero image/GIF
+    payload -- it's pure vector markup, a few KB of text."""
     color = "#2dd4bf" if mode == "walk" else "#fb7a3c"
-    return f"""
+    is_run = mode == "run"
+    dur = "0.5" if is_run else "1.1"
+
+    thigh_l = "-48;48;-48" if is_run else "-22;22;-22"
+    thigh_r = "48;-48;48" if is_run else "22;-22;22"
+    shin_l = _anim("rotate", "45;70;-10;45" if is_run else "6;20;-4;6", dur,
+                    "0;0.25;0.6;1" if is_run else "0;0.3;0.6;1")
+    shin_r = _anim("rotate", "-10;45;70;-10" if is_run else "-4;6;20;-4", dur,
+                    "0;0.25;0.75;1" if is_run else "0;0.3;0.8;1")
+    arm_l = "40;-40;40" if is_run else "18;-18;18"
+    arm_r = "-40;40;-40" if is_run else "-18;18;-18"
+    bounce = _anim("translate", "0,0;0,-9;0,-1;0,-9;0,0" if is_run else "0,0;0,-3;0,0;0,-3;0,0",
+                    dur, "0;0.25;0.5;0.75;1")
+    torso_lean = 'transform="rotate(8)"' if is_run else ""
+
+    svg = f'''
     <svg class="figure-svg" width="140" height="200" viewBox="0 0 140 200" xmlns="http://www.w3.org/2000/svg">
-      <g class="gait {mode}">
-        <g class="body-bounce" transform="translate(70,40)">
-          <g class="pivot torso" transform="translate(0,0)">
-            <line class="torso" x1="0" y1="0" x2="0" y2="45" stroke="{color}" stroke-width="6"/>
-            <circle class="head" cx="0" cy="-16" r="13" fill="{color}"/>
+      <g transform="translate(70,40)">
+        <g>
+          {bounce}
+          <g {torso_lean}>
+            <line x1="0" y1="0" x2="0" y2="45" stroke="{color}" stroke-width="6" stroke-linecap="round"/>
+            <circle cx="0" cy="-16" r="13" fill="{color}"/>
           </g>
-          <!-- Left leg: hip at (0,45) -->
-          <g class="pivot" transform="translate(0,45)">
-            <g class="pivot thigh-l">
-              <line x1="0" y1="0" x2="0" y2="34" stroke="{color}" stroke-width="6"/>
-              <g class="pivot" transform="translate(0,34)">
-                <g class="pivot shin-l">
-                  <line x1="0" y1="0" x2="0" y2="32" stroke="{color}" stroke-width="5"/>
+          <g transform="translate(0,45)">
+            <g>
+              {_anim("rotate", thigh_l, dur)}
+              <line x1="0" y1="0" x2="0" y2="34" stroke="{color}" stroke-width="6" stroke-linecap="round"/>
+              <g transform="translate(0,34)">
+                <g>
+                  {shin_l}
+                  <line x1="0" y1="0" x2="0" y2="32" stroke="{color}" stroke-width="5" stroke-linecap="round"/>
                 </g>
               </g>
             </g>
           </g>
-          <!-- Right leg -->
-          <g class="pivot" transform="translate(0,45)">
-            <g class="pivot thigh-r">
-              <line x1="0" y1="0" x2="0" y2="34" stroke="{color}" stroke-width="6" opacity="0.75"/>
-              <g class="pivot" transform="translate(0,34)">
-                <g class="pivot shin-r">
-                  <line x1="0" y1="0" x2="0" y2="32" stroke="{color}" stroke-width="5" opacity="0.75"/>
+          <g transform="translate(0,45)">
+            <g>
+              {_anim("rotate", thigh_r, dur)}
+              <line x1="0" y1="0" x2="0" y2="34" stroke="{color}" stroke-width="6" stroke-linecap="round" opacity="0.75"/>
+              <g transform="translate(0,34)">
+                <g>
+                  {shin_r}
+                  <line x1="0" y1="0" x2="0" y2="32" stroke="{color}" stroke-width="5" stroke-linecap="round" opacity="0.75"/>
                 </g>
               </g>
             </g>
           </g>
-          <!-- Left arm: shoulder at (0,6) -->
-          <g class="pivot" transform="translate(0,6)">
-            <g class="pivot arm-l">
-              <line x1="0" y1="0" x2="0" y2="28" stroke="{color}" stroke-width="4.5" opacity="0.75"/>
+          <g transform="translate(0,6)">
+            <g>
+              {_anim("rotate", arm_l, dur)}
+              <line x1="0" y1="0" x2="0" y2="28" stroke="{color}" stroke-width="4.5" stroke-linecap="round" opacity="0.75"/>
             </g>
           </g>
-          <!-- Right arm -->
-          <g class="pivot" transform="translate(0,6)">
-            <g class="pivot arm-r">
-              <line x1="0" y1="0" x2="0" y2="28" stroke="{color}" stroke-width="4.5"/>
+          <g transform="translate(0,6)">
+            <g>
+              {_anim("rotate", arm_r, dur)}
+              <line x1="0" y1="0" x2="0" y2="28" stroke="{color}" stroke-width="4.5" stroke-linecap="round"/>
             </g>
           </g>
         </g>
       </g>
     </svg>
-    """
+    '''
+    return _flatten_html(svg)
 
 # --------------------------------------------------------------------------
 # Session state -- form seeds with a real, confidently-classified Running
@@ -269,7 +272,7 @@ if "result" not in st.session_state:
 # --------------------------------------------------------------------------
 # Header
 # --------------------------------------------------------------------------
-st.markdown(f"""
+st.markdown(_flatten_html(f"""
 <div class="dossier-eyebrow">Wearable Sensor Analytics &middot; Real-Time Classification</div>
 <div class="dossier-title">Walk / Run Activity Classifier</div>
 <div class="dossier-sub">
@@ -282,7 +285,7 @@ samples from a fitness-tracker dataset.
   <span>TEST ACCURACY&nbsp; {METRICS['accuracy']*100:.2f}%</span>
   <span>TEST SAMPLES&nbsp; {METRICS['n_test']:,}</span>
 </div>
-""", unsafe_allow_html=True)
+"""), unsafe_allow_html=True)
 
 st.write("")
 st.write("")
@@ -347,13 +350,13 @@ with right:
     st.markdown('<div class="section-label">Classification Result</div>', unsafe_allow_html=True)
 
     if st.session_state["result"] is None:
-        st.markdown("""
+        st.markdown(_flatten_html("""
         <div class="placeholder-card">
           No reading classified yet.<br><br>
           The sensor panel is pre-filled with a real running sample.
           Click <strong>Classify Activity</strong> to see the figure move.
         </div>
-        """, unsafe_allow_html=True)
+        """), unsafe_allow_html=True)
     else:
         r = st.session_state["result"]
         mode = "run" if r["pred"] == 1 else "walk"
@@ -362,7 +365,7 @@ with right:
         css_class = "is-run" if mode == "run" else "is-walk"
 
         svg = gait_figure_svg(mode)
-        st.markdown(f"""
+        st.markdown(_flatten_html(f"""
         <div class="report-card">
           <div class="result-banner">
             <div>
@@ -378,7 +381,7 @@ with right:
             <div class="track {mode}-track"></div>
           </div>
         </div>
-        """, unsafe_allow_html=True)
+        """), unsafe_allow_html=True)
 
         st.write("")
 
@@ -408,15 +411,18 @@ with right:
 # --------------------------------------------------------------------------
 # Footer
 # --------------------------------------------------------------------------
-st.markdown(f"""
+st.markdown(_flatten_html(f"""
 <div class="dossier-footer">
 METHODOLOGY &mdash; 7 features (wrist position + 3-axis accelerometer + 3-axis gyroscope) after
 dropping identifier columns (date, time, username \u2014 the latter had a single constant value
 across all 88,588 records). Four models were compared: Logistic Regression (86.39%),
 Decision Tree (98.60%), Random Forest (99.14%, selected), and K-Nearest Neighbors (99.13%).
 GridSearchCV confirmed the default Random Forest configuration (100 trees, unlimited depth,
-min_samples_split=2) was already near-optimal. The gait figure is a pure CSS/SVG animation,
-not an image or video file, so it loops indefinitely at effectively zero extra page weight.
-Full analysis in the accompanying notebook.
+min_samples_split=2) was already near-optimal. The gait figure is a pure inline SVG animation
+(native SMIL, no CSS keyframes, no image or video file), so it loops indefinitely at
+effectively zero extra page weight. Demo sensor readings were chosen to be robust: each
+correctly classifies its activity regardless of which wrist is selected, since wrist position
+is a legitimate but minor signal (under 2% importance) and should never flip a prediction on
+its own for a clean demo reading. Full analysis in the accompanying notebook.
 </div>
-""", unsafe_allow_html=True)
+"""), unsafe_allow_html=True)
