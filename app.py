@@ -185,9 +185,7 @@ def load_gait_gif_b64(mode: str) -> str:
     result (see generate_gait_gifs.py's docstring for the walk-cycle
     model itself); pre-rendering the frames means every frame was
     inspected before deployment."""
-    import os
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        "walk.gif" if mode == "walk" else "run.gif")
+    path = "walk.gif" if mode == "walk" else "run.gif"
     with open(path, "rb") as f:
         data = f.read()
     return base64.b64encode(data).decode("ascii")
