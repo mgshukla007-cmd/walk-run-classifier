@@ -14,19 +14,28 @@ reading instead.
 
 ## The animated figure
 
-The walking/running figure is a small inline **SVG stick figure animated
-with pure CSS `@keyframes`** — not a GIF, video, or image file. Each limb
-is a nested SVG group that rotates around its own pivot (hip, knee,
-shoulder), so the whole gait cycle loops indefinitely with **zero extra
-file weight** and switches between a slower, gentler walk cadence and a
-faster, higher-amplitude run cadence (with forward lean and a bigger
-bounce) purely by swapping a CSS class based on the model's prediction.
+The walking/running figure is a small pre-rendered **looping GIF**
+(`walk.gif` ~13KB, `run.gif` ~15KB, transparent background) — not a live
+CSS/SVG animation computed in the browser. That's a deliberate design
+choice: an earlier CSS/SVG version was drawn front-on with mirrored
+left/right leg rotation, which looked like a symmetric jumping-jack
+motion rather than walking from any viewing angle, and I had no way to
+preview a live browser animation before shipping it. `generate_gait_gifs.py`
+instead renders an explicit **side-view walk-cycle model** frame by frame
+with PIL — figure facing right, one leg forward and one trailing with a
+bent knee, visible feet, forward lean, arms swinging opposite the near
+leg — the same convention used by every walking pictogram (crosswalk
+signs, fitness icons). Each frame was inspected before the GIFs were
+finalized. The app swaps between `walk.gif` and `run.gif` based on the
+model's prediction.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `app.py` | Streamlit frontend, inference logic, and the animated SVG/CSS figure |
+| `app.py` | Streamlit frontend and inference logic |
+| `walk.gif` / `run.gif` | The two looping gait animations the app displays — pre-rendered, not computed live |
+| `generate_gait_gifs.py` | Produces the two GIFs above from an explicit walk-cycle model. Not needed to deploy — included for transparency, and to regenerate/restyle the animation if you ever want to |
 | `walkrun_pipeline.joblib` | Frozen Random Forest model + display metadata — produced once by `train_pipeline.py` |
 | `train_pipeline.py` | Reproduces the notebook's preprocessing and refits the model. Not needed to deploy — included for transparency |
 | `requirements.txt` | Python dependencies |
@@ -52,14 +61,16 @@ Same free host used for the previous two projects.
 3. On the empty repo page, click **uploading an existing file** and drag
    in:
    - `app.py`
+   - `walk.gif`
+   - `run.gif`
    - `walkrun_pipeline.joblib`
    - `requirements.txt`
    - `README.md`
 
    Click **Commit changes**.
 
-   (`train_pipeline.py` and `.gitignore` are optional extras for
-   transparency.)
+   (`train_pipeline.py`, `generate_gait_gifs.py`, and `.gitignore` are
+   optional extras for transparency.)
 
 ### Part 2 — deploy
 
